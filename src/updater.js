@@ -5,10 +5,34 @@
 // the same release before installing. Supported: AppImage (replaced in place) and .deb
 // (installed through the system's password prompt).
 
-const { app, dialog, shell } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const { app, dialog, shell, Notification } = require('electron');
 
 const RELEASES_URL = 'https://github.com/Doser86/Parlix/releases/latest';
-const CHECK_EVERY_MS = 6 * 60 * 60 * 1000; // every 6 hours
+const CHECK_EVERY_MS = 60 * 60 * 1000; // every hour
+const STALE_MS = 20 * 60 * 1000; // also check when the window is opened, at most every 20 min
+let lastCheck = 0;
+
+// Small log in ~/.config/Parlix/update.log so update problems can be diagnosed.
+function log(...parts) {
+  try {
+    const file = path.join(app.getPath('userData'), 'update.log');
+    if (fs.existsSync(file) && fs.statSync(file).size > 200 * 1024) fs.renameSync(file, file + '.old');
+    fs.appendFileSync(file, `${new Date().toISOString()} ${parts.map(String).join(' ')}\n`);
+  } catch {
+    /* ignore */
+  }
+}
+const logger = { info: (m) => log('INFO', m), warn: (m) => log('WARN', m), error: (m) => log('ERROR', m), debug: () => {} };
+
+function notify(title, body) {
+  try {
+    if (Notification.isSupported()) new Notification({ title, body, silent: true }).show();
+  } catch {
+    /* ignore */
+  }
+}
 
 let autoUpdater = null;
 let state = { status: 'idle', version: null };
@@ -51,13 +75,18 @@ function init(opts) {
   if (!supported()) return;
 
   ({ autoUpdater } = require('electron-updater'));
+  autoUpdater.logger = logger;
+  log('INFO', `Parlix ${app.getVersion()} started, updates from GitHub Releases`);
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
   autoUpdater.allowDowngrade = false;
 
   autoUpdater.on('checking-for-update', () => set('checking'));
-  autoUpdater.on('update-available', (info) => set('downloading', info.version));
+  autoUpdater.on('update-available', (info) => {
+    set('downloading', info.version);
+    notify('Ny versjon av Parlix', `Laster ned ${info.version} i bakgrunnen. Du får beskjed når den er klar.`);
+  });
   autoUpdater.on('download-progress', () => {
     if (state.status !== 'downloading') set('downloading');
   });
@@ -79,6 +108,7 @@ function init(opts) {
   });
   autoUpdater.on('error', async (err) => {
     console.error('Update error:', err?.message || err);
+    log('ERROR', err?.stack || err?.message || err);
     const wasManual = manualCheck;
     manualCheck = false;
     // If a new version was found but could not be installed automatically
@@ -105,9 +135,19 @@ function init(opts) {
     }
   });
 
-  const check = () => autoUpdater.checkForUpdates().catch(() => {});
   setTimeout(check, 10 * 1000);
   setInterval(check, CHECK_EVERY_MS);
+}
+
+function check() {
+  if (!autoUpdater || state.status === 'downloading' || state.status === 'downloaded') return;
+  lastCheck = Date.now();
+  autoUpdater.checkForUpdates().catch(() => {});
+}
+
+// Called when the window is shown or focused.
+function checkIfStale() {
+  if (Date.now() - lastCheck > STALE_MS) check();
 }
 
 function checkNow() {
@@ -117,6 +157,7 @@ function checkNow() {
   }
   if (state.status === 'downloaded') return promptRestart(state.version);
   manualCheck = true;
+  lastCheck = Date.now();
   autoUpdater.checkForUpdates().catch(() => {});
 }
 
@@ -137,4 +178,4 @@ function menuItems() {
   }
 }
 
-module.exports = { init, checkNow, menuItems };
+module.exports = { init, checkNow, checkIfStale, menuItems };

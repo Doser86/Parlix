@@ -80,7 +80,7 @@ Icons are generated from `build/icon.svg` with `scripts/make-icons.sh` (needs `r
 
 ## Updates
 
-Parlix checks GitHub Releases for a new version at startup and every six hours. It downloads the update in the background and asks you to restart when it is ready. You can also check manually from the tray menu or **Hjelp → Se etter oppdateringer** (the app menus are in Norwegian).
+Parlix checks GitHub Releases for a new version at startup, every hour, and when you open its window. When it finds one it shows a notification, downloads the update in the background and asks you to restart when it is ready. Problems are logged to `~/.config/Parlix/update.log`. You can also check manually from the tray menu or **Hjelp → Se etter oppdateringer** (the app menus are in Norwegian).
 
 - **AppImage:** updated in place.
 - **.deb:** installed through your system's password prompt. If that is not possible, Parlix tells you a new version is available and links to the download page.

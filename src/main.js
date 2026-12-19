@@ -574,6 +574,9 @@ function createWindow() {
     mainWindow.setTitle(count > 0 ? `(${count}) ${APP_NAME}` : APP_NAME);
   });
 
+  mainWindow.on('show', () => updater.checkIfStale());
+  mainWindow.on('focus', () => updater.checkIfStale());
+
   mainWindow.once('ready-to-show', () => {
     if (!settings.startHidden) mainWindow.show();
   });
