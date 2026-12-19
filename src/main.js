@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const {
   app,
   dialog,
+  Notification,
   BrowserWindow,
   Menu,
   Tray,
@@ -61,6 +62,8 @@ const defaults = {
   resizableColumns: true,
   showInfoPanel: true,
   messengerOnly: true,
+  notifications: true,
+  notificationSound: true,
 };
 
 // Settings the Settings window may read and change. Each has a validator.
@@ -79,6 +82,8 @@ const VALIDATORS = {
   resizableColumns: bool,
   showInfoPanel: bool,
   messengerOnly: bool,
+  notifications: bool,
+  notificationSound: bool,
   startPage: (v) => (v === 'facebook' || v === 'messenger' ? v : undefined),
 };
 const PREF_KEYS = Object.keys(VALIDATORS);
@@ -284,6 +289,55 @@ ipcMain.handle('parlix:layout-settings', () => layoutSettings());
 function resetColumns() {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('parlix:layout-reset');
 }
+
+// ---------- notifications ----------
+// Messenger shows its own notifications. As a safety net, Parlix also notifies when
+// the unread count goes up and Messenger did not show anything itself.
+
+let lastPageNotification = 0;
+let titleFlash = { text: '', at: 0 };
+
+function rememberTitleFlash(title) {
+  // While unfocused, Facebook sometimes swaps the title to "<Name> sent you a message".
+  const t = String(title || '').trim();
+  if (!t || /^\(\d+\)/.test(t) || /^(Messenger|Facebook)\b/i.test(t) || /\|\s*(Messenger|Facebook)$/i.test(t)) return;
+  titleFlash = { text: t.slice(0, 120), at: Date.now() };
+}
+
+function showNotification(title, body) {
+  if (!settings.notifications || !Notification.isSupported()) return;
+  const n = new Notification({
+    title,
+    body,
+    icon: path.join(ASSETS, 'icon.png'),
+    silent: !settings.notificationSound,
+  });
+  n.on('click', showWindow);
+  n.show();
+}
+
+function fallbackNotify(count) {
+  if (!settings.notifications || !mainWindow) return;
+  if (mainWindow.isVisible() && mainWindow.isFocused()) return;
+  setTimeout(() => {
+    if (Date.now() - lastPageNotification < 6000) return; // Messenger already notified
+    const flash = Date.now() - titleFlash.at < 8000 ? titleFlash.text : '';
+    showNotification('Ny melding i Messenger', flash || (count === 1 ? 'Du har 1 ulest samtale.' : `Du har ${count} uleste samtaler.`));
+  }, 2500);
+}
+
+ipcMain.on('parlix:page-notified', () => {
+  lastPageNotification = Date.now();
+});
+ipcMain.handle('parlix:test-notification', (event) => {
+  if (!fromSettingsWindow(event)) return false;
+  if (!Notification.isSupported()) return false;
+  const was = settings.notifications;
+  settings.notifications = true;
+  showNotification('Parlix', 'Varsler virker. Slik ser en ny melding ut.');
+  settings.notifications = was;
+  return true;
+});
 
 // ---------- window, tray ----------
 
@@ -656,13 +710,19 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       spellcheck: true,
+      // Keep Messenger fully running while the window is hidden in the tray, so new
+      // messages arrive (and notify) right away.
+      backgroundThrottling: false,
     },
   });
 
   mainWindow.on('page-title-updated', (event, title) => {
     event.preventDefault();
+    rememberTitleFlash(title);
     const count = parseUnread(title);
+    const before = unread;
     setUnread(count);
+    if (count > before) fallbackNotify(count);
     mainWindow.setTitle(count > 0 ? `(${count}) ${APP_NAME}` : APP_NAME);
   });
 

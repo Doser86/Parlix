@@ -9,4 +9,5 @@ contextBridge.exposeInMainWorld('parlixSettings', {
   set: (values) => ipcRenderer.invoke('parlix:appearance-set', values),
   reset: () => ipcRenderer.invoke('parlix:appearance-reset'),
   resetColumns: () => ipcRenderer.invoke('parlix:columns-reset'),
+  testNotification: () => ipcRenderer.invoke('parlix:test-notification'),
 });

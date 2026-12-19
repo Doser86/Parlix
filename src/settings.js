@@ -40,6 +40,11 @@ for (const cb of document.querySelectorAll('input[data-key]')) {
   cb.addEventListener('change', () => save({ [cb.dataset.key]: cb.checked }));
 }
 
+$('testNotif').addEventListener('click', async () => {
+  const ok = await api.testNotification();
+  flash(ok ? 'Testvarsel sendt' : 'Systemet støtter ikke varsler');
+});
+
 $('resetCols').addEventListener('click', async () => {
   await api.resetColumns();
   flash('Kolonnebredder tilbakestilt');

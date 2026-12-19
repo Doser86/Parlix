@@ -13,6 +13,7 @@ let resetListener = null;
 
 contextBridge.exposeInMainWorld('__parlix', {
   focus: () => ipcRenderer.send('parlix:notification-click'),
+  notified: () => ipcRenderer.send('parlix:page-notified'),
   layoutSettings: () => ipcRenderer.invoke('parlix:layout-settings'),
   onLayoutSettings: (cb) => {
     if (typeof cb === 'function') layoutListener = cb;
@@ -32,6 +33,7 @@ webFrame.executeJavaScript(`
     class ParlixNotification extends Native {
       constructor(title, options) {
         super(title, options);
+        try { window.__parlix.notified(); } catch (e) {}
         this.addEventListener('click', () => {
           try { window.__parlix.focus(); } catch (e) {}
         });
@@ -41,6 +43,23 @@ webFrame.executeJavaScript(`
     }
     ParlixNotification.__parlixWrapped = true;
     window.Notification = ParlixNotification;
+
+    // Notifications sent through the service worker are not shown by Electron; show
+    // them as normal window notifications instead.
+    try {
+      const proto = window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype;
+      if (proto && proto.showNotification) {
+        const orig = proto.showNotification;
+        proto.showNotification = function (title, options) {
+          try {
+            new ParlixNotification(title, options || {});
+            return Promise.resolve();
+          } catch (e) {
+            return orig.call(this, title, options);
+          }
+        };
+      }
+    } catch (e) {}
   })();
 `);
 

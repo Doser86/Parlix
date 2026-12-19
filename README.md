@@ -52,7 +52,7 @@ Meta shut down its own Messenger desktop apps for Windows and macOS in December 
 - Own window, separate from your browser
 - Keeps running in the system tray when you close the window
 - Unread count in the tray icon and window title
-- Desktop notifications; clicking one brings the window to the front
+- Desktop notifications, also while Parlix is hidden in the tray; clicking one brings the window to the front. Settings has a test button, and Parlix notifies on its own if Messenger doesn't
 - Voice and video calls (microphone and camera are allowed only for Messenger's own pages)
 - Links open in your normal browser, with Facebook's link tracking removed
 - **Messenger only**: Facebook's feed, Reels, Marketplace, profiles and so on open in your browser, so Parlix stays on your chats (`Ctrl+Shift+M` always takes you back)
