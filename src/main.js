@@ -64,6 +64,7 @@ const defaults = {
   messengerOnly: true,
   notifications: true,
   notificationSound: true,
+  notificationPreview: true,
 };
 
 // Settings the Settings window may read and change. Each has a validator.
@@ -84,6 +85,7 @@ const VALIDATORS = {
   messengerOnly: bool,
   notifications: bool,
   notificationSound: bool,
+  notificationPreview: bool,
   startPage: (v) => (v === 'facebook' || v === 'messenger' ? v : undefined),
 };
 const PREF_KEYS = Object.keys(VALIDATORS);
@@ -291,21 +293,14 @@ function resetColumns() {
 }
 
 // ---------- notifications ----------
-// Messenger shows its own notifications. As a safety net, Parlix also notifies when
-// the unread count goes up and Messenger did not show anything itself.
+// Only Messenger notifies: the page reports unread conversations from the chat list
+// (see preload.js), and Parlix shows its own notification when a new message arrives.
+// Facebook's own notifications and web push are blocked in the page.
 
-let lastPageNotification = 0;
-let titleFlash = { text: '', at: 0 };
-
-function rememberTitleFlash(title) {
-  // While unfocused, Facebook sometimes swaps the title to "<Name> sent you a message".
-  const t = String(title || '').trim();
-  if (!t || /^\(\d+\)/.test(t) || /^(Messenger|Facebook)\b/i.test(t) || /\|\s*(Messenger|Facebook)$/i.test(t)) return;
-  titleFlash = { text: t.slice(0, 120), at: Date.now() };
-}
+let lastNotifiedKey = '';
 
 function showNotification(title, body) {
-  if (!settings.notifications || !Notification.isSupported()) return;
+  if (!Notification.isSupported()) return;
   const n = new Notification({
     title,
     body,
@@ -316,26 +311,51 @@ function showNotification(title, body) {
   n.show();
 }
 
-function fallbackNotify(count) {
-  if (!settings.notifications || !mainWindow) return;
-  if (mainWindow.isVisible() && mainWindow.isFocused()) return;
-  setTimeout(() => {
-    if (Date.now() - lastPageNotification < 6000) return; // Messenger already notified
-    const flash = Date.now() - titleFlash.at < 8000 ? titleFlash.text : '';
-    showNotification('Ny melding i Messenger', flash || (count === 1 ? 'Du har 1 ulest samtale.' : `Du har ${count} uleste samtaler.`));
-  }, 2500);
+// The first report after start is the baseline: chats that were already unread then
+// don't trigger notifications.
+let baselined = false;
+
+// Hard limit so Parlix can never flood the desktop: at most one notification every
+// 5 seconds and 4 per minute. Anything above that is dropped.
+const sentAt = [];
+function allowNotification() {
+  const now = Date.now();
+  while (sentAt.length && now - sentAt[0] > 60000) sentAt.shift();
+  if (sentAt.length >= 4) return false;
+  if (sentAt.length && now - sentAt[sentAt.length - 1] < 5000) return false;
+  sentAt.push(now);
+  return true;
 }
 
-ipcMain.on('parlix:page-notified', () => {
-  lastPageNotification = Date.now();
+ipcMain.on('parlix:unread', (event, data) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents || !data) return;
+  const count = Number(data.count) || 0;
+  const before = unread;
+  setUnread(count);
+  mainWindow.setTitle(count > 0 ? `(${count}) ${APP_NAME}` : APP_NAME);
+  const latest = data.latest;
+  if (!baselined) {
+    baselined = true;
+    lastNotifiedKey = latest ? latest.key : '';
+    return;
+  }
+  if (!latest || !latest.key || latest.key === lastNotifiedKey) return;
+  lastNotifiedKey = latest.key;
+  if (count < before) return; // a chat was read; the next unread one moved to the top
+  if (!settings.notifications) return;
+  if (mainWindow.isVisible() && mainWindow.isFocused()) return;
+  if (!allowNotification()) return;
+  if (settings.notificationPreview) {
+    showNotification(latest.name || 'Ny melding', latest.text || 'Ny melding i Messenger');
+  } else {
+    showNotification('Ny melding i Messenger', count === 1 ? 'Du har 1 ulest samtale.' : `Du har ${count} uleste samtaler.`);
+  }
 });
+
 ipcMain.handle('parlix:test-notification', (event) => {
   if (!fromSettingsWindow(event)) return false;
   if (!Notification.isSupported()) return false;
-  const was = settings.notifications;
-  settings.notifications = true;
-  showNotification('Parlix', 'Varsler virker. Slik ser en ny melding ut.');
-  settings.notifications = was;
+  showNotification('Alex Example', 'Varsler virker. Slik ser en ny melding ut.');
   return true;
 });
 
@@ -382,10 +402,6 @@ function setUnread(count) {
   }
 }
 
-function parseUnread(title) {
-  const m = /^\((\d+)\)/.exec(title || '');
-  return m ? Number(m[1]) : 0;
-}
 
 function prefToggle(label, key) {
   return {
@@ -716,14 +732,11 @@ function createWindow() {
     },
   });
 
-  mainWindow.on('page-title-updated', (event, title) => {
+  // Facebook's page title counts all Facebook notifications, so it is not used for the
+  // unread count; the Messenger chat list is (see 'parlix:unread').
+  mainWindow.on('page-title-updated', (event) => {
     event.preventDefault();
-    rememberTitleFlash(title);
-    const count = parseUnread(title);
-    const before = unread;
-    setUnread(count);
-    if (count > before) fallbackNotify(count);
-    mainWindow.setTitle(count > 0 ? `(${count}) ${APP_NAME}` : APP_NAME);
+    mainWindow.setTitle(unread > 0 ? `(${unread}) ${APP_NAME}` : APP_NAME);
   });
 
   mainWindow.on('show', () => updater.checkIfStale());
@@ -765,7 +778,7 @@ function setupPermissions() {
   // Everything not listed here is refused (location, USB, serial, MIDI, external
   // protocols and so on). Grants apply only to the service's own top-level pages,
   // never to embedded third-party frames.
-  const allowed = new Set(['notifications', 'media', 'clipboard-sanitized-write', 'fullscreen']);
+  const allowed = new Set(['media', 'clipboard-sanitized-write', 'fullscreen']);
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     callback(allowed.has(permission) && isInternal(details.requestingUrl || ''));

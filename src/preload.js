@@ -13,7 +13,14 @@ let resetListener = null;
 
 contextBridge.exposeInMainWorld('__parlix', {
   focus: () => ipcRenderer.send('parlix:notification-click'),
-  notified: () => ipcRenderer.send('parlix:page-notified'),
+  unread: (count, latest) => {
+    if (typeof count !== 'number') return;
+    const clean = (v) => (typeof v === 'string' ? v.slice(0, 200) : '');
+    ipcRenderer.send('parlix:unread', {
+      count: Math.max(0, Math.min(999, Math.floor(count))),
+      latest: latest ? { key: clean(latest.key), name: clean(latest.name), text: clean(latest.text) } : null,
+    });
+  },
   layoutSettings: () => ipcRenderer.invoke('parlix:layout-settings'),
   onLayoutSettings: (cb) => {
     if (typeof cb === 'function') layoutListener = cb;
@@ -26,38 +33,41 @@ contextBridge.exposeInMainWorld('__parlix', {
 ipcRenderer.on('parlix:layout-settings', (_e, s) => layoutListener && layoutListener(s));
 ipcRenderer.on('parlix:layout-reset', () => resetListener && resetListener());
 
+// Facebook's own notifications are blocked: they include everything from Facebook
+// (likes, comments, groups ...), and Parlix only notifies about Messenger. Parlix
+// shows its own notifications for new messages (see the unread watcher below).
+// Facebook still sees notifications as allowed, so it doesn't nag about turning them on.
 webFrame.executeJavaScript(`
   (() => {
-    const Native = window.Notification;
-    if (!Native || Native.__parlixWrapped) return;
-    class ParlixNotification extends Native {
+    if (window.__parlixSilenced) return;
+    window.__parlixSilenced = true;
+    class SilentNotification extends EventTarget {
       constructor(title, options) {
-        super(title, options);
-        try { window.__parlix.notified(); } catch (e) {}
-        this.addEventListener('click', () => {
-          try { window.__parlix.focus(); } catch (e) {}
-        });
+        super();
+        this.title = String(title || '');
+        Object.assign(this, { body: '', tag: '', data: null, icon: '', silent: true }, options || {});
+        this.onclick = this.onclose = this.onerror = this.onshow = null;
       }
-      static get permission() { return Native.permission; }
-      static requestPermission(cb) { return Native.requestPermission(cb); }
+      close() {}
+      static get permission() { return 'granted'; }
+      static requestPermission(cb) { if (typeof cb === 'function') cb('granted'); return Promise.resolve('granted'); }
+      static get maxActions() { return 0; }
     }
-    ParlixNotification.__parlixWrapped = true;
-    window.Notification = ParlixNotification;
-
-    // Notifications sent through the service worker are not shown by Electron; show
-    // them as normal window notifications instead.
+    window.Notification = SilentNotification;
     try {
       const proto = window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype;
-      if (proto && proto.showNotification) {
-        const orig = proto.showNotification;
-        proto.showNotification = function (title, options) {
-          try {
-            new ParlixNotification(title, options || {});
-            return Promise.resolve();
-          } catch (e) {
-            return orig.call(this, title, options);
-          }
-        };
+      if (proto) {
+        proto.showNotification = function () { return Promise.resolve(); };
+        proto.getNotifications = function () { return Promise.resolve([]); };
+      }
+    } catch (e) {}
+    try {
+      // No web push from Facebook, ever.
+      const pm = window.PushManager && PushManager.prototype;
+      if (pm) {
+        pm.subscribe = function () { return Promise.reject(new DOMException('Push er slått av i Parlix', 'NotAllowedError')); };
+        pm.getSubscription = function () { return Promise.resolve(null); };
+        pm.permissionState = function () { return Promise.resolve('denied'); };
       }
     } catch (e) {}
   })();
@@ -337,6 +347,48 @@ function layoutScript() {
       cols = next;
     }
     apply();
+    readUnread();
+  }
+
+  // ----- Messenger-only unread count -----
+  // Counts unread conversations in the chat list by their blue "unread" dot, so the
+  // tray icon and notifications only reflect Messenger, never the rest of Facebook.
+  function isUnreadDot(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 6 || r.width > 18 || Math.abs(r.width - r.height) > 2) return false;
+    const cs = getComputedStyle(el);
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(cs.backgroundColor);
+    if (!m) return false;
+    const rr = +m[1], gg = +m[2], bb = +m[3];
+    const blue = bb > 170 && rr < 90 && gg < 170 && bb - rr > 100;
+    return blue && parseFloat(cs.borderTopLeftRadius) >= r.width / 3;
+  }
+  function chatRows() {
+    const root = cols[0] || document;
+    const seen = new Set();
+    return [...root.querySelectorAll('a[href*="/t/"]')].filter((a) => {
+      const href = a.getAttribute('href') || '';
+      if (!/\/(messages\/(e2ee\/)?)?t\/[^/]+/.test(href) || seen.has(href)) return false;
+      seen.add(href);
+      return a.getBoundingClientRect().height > 30;
+    });
+  }
+  let lastUnreadKey = '';
+  function readUnread() {
+    const rows = chatRows();
+    if (!rows.length) return;
+    const unreadRows = rows.filter((a) => [...a.querySelectorAll('*')].some(isUnreadDot));
+    const first = unreadRows[0];
+    let latest = null;
+    if (first) {
+      const lines = (first.innerText || '').split('\n').map((t) => t.trim()).filter(Boolean);
+      const text = (lines[1] || '').replace(/\s*·\s*\d+\s*\S{1,4}$/, '');
+      latest = { key: (first.getAttribute('href') || '') + '|' + text, name: lines[0] || '', text };
+    }
+    const key = unreadRows.length + '|' + (latest ? latest.key : '');
+    if (key === lastUnreadKey) return;
+    lastUnreadKey = key;
+    try { window.__parlix.unread(unreadRows.length, latest); } catch (e) {}
   }
 
   // Diagnostics without personal content: only sizes, positions, tag names and roles.
