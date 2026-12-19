@@ -1,0 +1,60 @@
+{
+  "name": "parlix",
+  "productName": "Parlix",
+  "version": "0.1.0",
+  "description": "Unofficial desktop client for Facebook Messenger. Not affiliated with Meta.",
+  "main": "src/main.js",
+  "author": {
+    "name": "Doser86",
+    "email": "doser86@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/Doser86/Parlix",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Doser86/Parlix.git"
+  },
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "icons": "bash scripts/make-icons.sh",
+    "dist:linux": "electron-builder --linux AppImage deb --publish never"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "io.github.doser86.parlix",
+    "productName": "Parlix",
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icons",
+      "category": "Network;InstantMessaging",
+      "synopsis": "Unofficial Messenger desktop client",
+      "executableName": "parlix",
+      "syncDesktopName": true
+    },
+    "deb": {
+      "maintainer": "Doser86 <doser86@users.noreply.github.com>"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Doser86",
+      "repo": "Parlix"
+    }
+  },
+  "desktopName": "parlix.desktop"
+}
