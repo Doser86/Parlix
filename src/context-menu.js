@@ -80,6 +80,7 @@ function attach(contents, { unwrapRedirect, openSettings }) {
     }
 
     // Always available
+    items.push({ label: 'Gå til chattene', click: () => contents.loadURL('https://www.facebook.com/messages/') });
     items.push({ label: 'Tilbake', enabled: contents.navigationHistory.canGoBack(), click: () => contents.navigationHistory.goBack() });
     items.push({ label: 'Last inn på nytt', click: () => contents.reload() });
     sep();

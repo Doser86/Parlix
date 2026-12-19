@@ -60,6 +60,7 @@ const defaults = {
   // Columns
   resizableColumns: true,
   showInfoPanel: true,
+  messengerOnly: true,
 };
 
 // Settings the Settings window may read and change. Each has a validator.
@@ -77,6 +78,7 @@ const VALIDATORS = {
   startHidden: bool,
   resizableColumns: bool,
   showInfoPanel: bool,
+  messengerOnly: bool,
   startPage: (v) => (v === 'facebook' || v === 'messenger' ? v : undefined),
 };
 const PREF_KEYS = Object.keys(VALIDATORS);
@@ -389,6 +391,7 @@ function showAbout() {
 function buildTrayMenu() {
   return Menu.buildFromTemplate([
     { label: 'Vis Parlix', click: showWindow },
+    { label: 'Gå til chattene', click: goToChats },
     { label: 'Innstillinger …', click: openSettings },
     { type: 'separator' },
     autostartToggle(),
@@ -472,6 +475,10 @@ function buildAppMenu() {
     {
       label: '&Vis',
       submenu: [
+        { label: 'Gå til chattene', accelerator: 'CmdOrCtrl+Shift+M', click: goToChats },
+        { label: 'Tilbake', accelerator: 'Alt+Left', click: () => mainWindow && mainWindow.webContents.navigationHistory.canGoBack() && mainWindow.webContents.navigationHistory.goBack() },
+        prefToggle('Bare Messenger (resten av Facebook i nettleseren)', 'messengerOnly'),
+        { type: 'separator' },
         { role: 'reload', label: 'Last inn på nytt' },
         { role: 'forceReload', label: 'Tving ny innlasting' },
         { type: 'separator' },
@@ -520,7 +527,47 @@ function buildAppMenu() {
   return Menu.buildFromTemplate(template);
 }
 
+// ---------- keep the main window on Messenger ----------
+// Parts of facebook.com that belong in Parlix. Everything else (feed, Reels,
+// Marketplace, profiles, groups ...) opens in the normal browser, and Parlix goes
+// back to the chats.
+const FB_KEEP = [
+  /^\/messages(\/|$)/,
+  /^\/t\//,
+  /^\/(login|login\.php|logout\.php|checkpoint|two_step_verification|two_factor|auth|recover|cookie|privacy\/consent|consent|dialog|groupcall|videocall|rtc|messenger_media|photo\.php|ajax)(\/|$|\?)/,
+];
+
+function goToChats() {
+  if (!mainWindow) return;
+  showWindow();
+  mainWindow.loadURL(START_URLS[settings.startPage] || START_URLS.facebook);
+}
+
+function keepOnMessenger(contents, url) {
+  if (!settings.messengerOnly || !mainWindow || contents !== mainWindow.webContents) return;
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return;
+  }
+  if (!(u.hostname === 'facebook.com' || u.hostname.endsWith('.facebook.com'))) return;
+  if (FB_KEEP.some((re) => re.test(u.pathname))) return;
+  // The start page of facebook.com (feed or login): just go to the chats.
+  if (u.pathname === '/' || u.pathname === '/home.php') {
+    if (!u.search.includes('next=')) goToChats();
+    return;
+  }
+  openExternal(url);
+  if (contents.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
+  else goToChats();
+}
+
 function wireWebContents(contents) {
+  contents.on('did-navigate', (_e, url) => keepOnMessenger(contents, url));
+  contents.on('did-navigate-in-page', (_e, url, isMainFrame) => {
+    if (isMainFrame) keepOnMessenger(contents, url);
+  });
   contextMenu.attach(contents, { unwrapRedirect, openSettings });
   contents.on('dom-ready', () => applyAppearanceTo(contents));
   // Keep the chosen size when the user zooms with Ctrl +/-.

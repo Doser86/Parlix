@@ -55,6 +55,7 @@ Meta shut down its own Messenger desktop apps for Windows and macOS in December 
 - Desktop notifications; clicking one brings the window to the front
 - Voice and video calls (microphone and camera are allowed only for Messenger's own pages)
 - Links open in your normal browser, with Facebook's link tracking removed
+- **Messenger only**: Facebook's feed, Reels, Marketplace, profiles and so on open in your browser, so Parlix stays on your chats (`Ctrl+Shift+M` always takes you back)
 - Remembers window size and position
 - Spell check (Norwegian Bokmål and English when available)
 - Choose start page: `facebook.com/messages` or `messenger.com`
