@@ -4,6 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const {
   app,
+  dialog,
   BrowserWindow,
   Menu,
   Tray,
@@ -12,18 +13,17 @@ const {
   session,
   ipcMain,
 } = require('electron');
+const updater = require('./updater');
 
 const APP_NAME = 'Parlix';
 const ASSETS = path.join(__dirname, '..', 'assets');
 
-// Hosts that belong to the chat service and may load inside the app.
-const INTERNAL_HOSTS = [
-  'facebook.com',
-  'messenger.com',
-  'fbcdn.net',
-  'fbsbx.com',
-  'facebook.net',
-];
+// Only these sites may be shown as a page inside the app or receive permissions
+// (notifications, microphone, camera). Content hosts such as fbcdn.net and fbsbx.com
+// are deliberately left out: they serve user-uploaded files, so a link to one must
+// never open as a page with app privileges. They still load as images and media
+// inside Messenger, because these rules only apply to page navigation.
+const INTERNAL_HOSTS = ['facebook.com', 'messenger.com'];
 
 const START_URLS = {
   facebook: 'https://www.facebook.com/messages/',
@@ -182,6 +182,9 @@ function buildTrayMenu() {
       },
     },
     { type: 'separator' },
+    ...updater.menuItems(),
+    { label: `Versjon ${app.getVersion()}`, enabled: false },
+    { type: 'separator' },
     { label: 'Last inn på nytt', click: () => mainWindow && mainWindow.webContents.reload() },
     { label: 'Avslutt', click: quit },
   ]);
@@ -233,7 +236,9 @@ function buildAppMenu() {
         { role: 'zoomOut', label: 'Zoom ut' },
         { type: 'separator' },
         { role: 'togglefullscreen', label: 'Fullskjerm' },
-        { role: 'toggleDevTools', label: 'Utviklerverktøy' },
+        // Developer tools are only in development builds. Scammers trick people into
+        // pasting code into the console ("self-XSS") to take over their account.
+        ...(app.isPackaged ? [] : [{ role: 'toggleDevTools', label: 'Utviklerverktøy' }]),
       ],
     },
     {
@@ -243,6 +248,7 @@ function buildAppMenu() {
           label: 'Om Parlix',
           click: () => openExternal('https://github.com/Doser86/Parlix'),
         },
+        { label: 'Se etter oppdateringer', click: () => updater.checkNow() },
         {
           label: 'Rapporter en feil',
           click: () => openExternal('https://github.com/Doser86/Parlix/issues'),
@@ -277,12 +283,22 @@ function wireWebContents(contents) {
     return { action: 'deny' };
   });
 
-  contents.on('will-navigate', (event, url) => {
+  // Top-level navigation and server redirects must stay on the service's own sites.
+  const guard = (event, url) => {
     if (!isInternal(url)) {
       event.preventDefault();
       openExternal(unwrapRedirect(url));
     }
+  };
+  contents.on('will-navigate', guard);
+  contents.on('will-redirect', (event) => {
+    if (event.isMainFrame) guard(event, event.url);
   });
+
+  // Block developer tools in released builds (see app menu).
+  if (app.isPackaged) {
+    contents.on('devtools-opened', () => contents.closeDevTools());
+  }
 }
 
 function createWindow() {
@@ -346,33 +362,37 @@ function quit() {
 }
 
 function setupPermissions() {
-  const allowed = new Set([
-    'notifications',
-    'media',
-    'mediaKeySystem',
-    'clipboard-sanitized-write',
-    'fullscreen',
-    'display-capture',
-  ]);
+  // Everything not listed here is refused (location, USB, serial, MIDI, external
+  // protocols and so on). Grants apply only to the service's own top-level pages,
+  // never to embedded third-party frames.
+  const allowed = new Set(['notifications', 'media', 'clipboard-sanitized-write', 'fullscreen']);
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
-    callback(allowed.has(permission) && isInternal(details.requestingUrl || wc.getURL()));
+    callback(allowed.has(permission) && isInternal(details.requestingUrl || ''));
   });
   ses.setPermissionCheckHandler((wc, permission, origin) => {
     return allowed.has(permission) && isInternal(origin);
   });
   ses.setSpellCheckerLanguages(['nb', 'en-US'].filter((l) => ses.availableSpellCheckerLanguages.includes(l)));
 
-  // Screen sharing in calls: offer the first screen.
-  ses.setDisplayMediaRequestHandler(
-    (request, callback) => {
-      const { desktopCapturer } = require('electron');
-      desktopCapturer.getSources({ types: ['screen'] }).then((sources) => {
-        callback(sources.length ? { video: sources[0] } : {});
-      });
-    },
-    { useSystemPicker: true },
-  );
+  // Screen sharing in calls: never share without asking the user first.
+  ses.setDisplayMediaRequestHandler(async (request, callback) => {
+    if (!isInternal(request.securityOrigin || request.frame?.url || '')) return callback({});
+    const parent = BrowserWindow.getFocusedWindow() || mainWindow;
+    const { response } = await dialog.showMessageBox(parent, {
+      type: 'question',
+      buttons: ['Avbryt', 'Del skjermen'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'Del skjerm',
+      message: 'Samtalen ber om å få se skjermen din.',
+      detail: 'Alt som vises på skjermen blir synlig for de andre i samtalen.',
+    });
+    if (response !== 1) return callback({});
+    const { desktopCapturer } = require('electron');
+    const sources = await desktopCapturer.getSources({ types: ['screen'] });
+    callback(sources.length ? { video: sources[0] } : {});
+  });
 }
 
 // ---------- app lifecycle ----------
@@ -389,6 +409,10 @@ if (!app.requestSingleInstanceLock()) {
     setupPermissions();
     createTray();
     createWindow();
+    updater.init({
+      getWindow: () => mainWindow,
+      onChange: () => tray && tray.setContextMenu(buildTrayMenu()),
+    });
   });
 
   app.on('web-contents-created', (_event, contents) => {

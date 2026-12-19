@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Electron bundles Chromium, so security fixes arrive as Electron updates.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

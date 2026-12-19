@@ -54,8 +54,21 @@
       "provider": "github",
       "owner": "Doser86",
       "repo": "Parlix",
-      "releaseType": "prerelease"
+      "releaseType": "release"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "loadBrowserProcessSpecificV8Snapshot": false,
+      "grantFileProtocolExtraPrivileges": false
     }
   },
-  "desktopName": "parlix.desktop"
+  "desktopName": "parlix.desktop",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
 }

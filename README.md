@@ -21,6 +21,7 @@ Meta shut down its own Messenger desktop apps for Windows and macOS in December 
 - Remembers window size and position
 - Spell check (Norwegian Bokmål and English when available)
 - Choose start page: `facebook.com/messages` or `messenger.com`
+- Automatic updates from GitHub Releases
 
 ## Platforms
 
@@ -71,9 +72,24 @@ npm run dist:linux   # build AppImage and .deb into dist/
 
 Icons are generated from `build/icon.svg` with `scripts/make-icons.sh` (needs `rsvg-convert`).
 
-## Privacy
+## Updates
 
-Parlix adds no tracking or analytics and makes no network requests of its own. Everything you see is loaded from Meta's own website, and Meta's own privacy policy applies to that content.
+Parlix checks GitHub Releases for a new version at startup and every six hours. It downloads the update in the background and asks you to restart when it is ready. You can also check manually from the tray menu or **Hjelp → Se etter oppdateringer** (the app menus are in Norwegian).
+
+- **AppImage:** updated in place.
+- **.deb:** installed through your system's password prompt. If that is not possible, Parlix tells you a new version is available and links to the download page.
+
+## Security and privacy
+
+See [SECURITY.md](SECURITY.md) for how Parlix is hardened and how to report a vulnerability.
+
+Parlix adds no tracking or analytics and makes no network requests of its own besides the update check. Everything you see is loaded from Meta's own website, and Meta's own privacy policy applies to that content.
+
+## Releasing (maintainers)
+
+1. Bump `version` in `package.json` and push to `main`.
+2. Push a tag `vX.Y.Z`, or run the **Release (Linux)** workflow from the Actions tab.
+3. The workflow builds the AppImage and .deb and publishes them with `latest-linux.yml`, which installed copies use to update themselves.
 
 ## Contributing
 
