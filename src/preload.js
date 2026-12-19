@@ -74,85 +74,103 @@ function layoutScript() {
   }
 
   // ----- column detection -----
-  function isRow(el) {
-    const cs = getComputedStyle(el);
-    const flexRow = cs.display.includes('flex') && !cs.flexDirection.startsWith('column');
-    const grid = cs.display.includes('grid');
-    if (!flexRow && !grid) return false;
-    const kids = visibleKids(el);
-    if (kids.length < 2) return false;
-    const vh = window.innerHeight;
-    let x = -Infinity;
-    for (const k of kids) {
-      const r = k.getBoundingClientRect();
-      if (r.height < vh * 0.55 || r.left < x - 2) return false;
-      x = r.right;
-    }
-    return true;
+  // Sample three points (left, middle, right) across the page and find, for each one,
+  // the outermost box that contains that point but none of the points in the other
+  // columns. That box is the column. This does not depend on Facebook's markup.
+  const isOurs = (el) => el && el.dataset && el.dataset.parlixUi;
+  const inside = (r, [x, y]) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+
+  function leafAt([x, y]) {
+    let el = document.elementFromPoint(x, y);
+    while (el && isOurs(el)) el = el.parentElement;
+    return el;
   }
-  function visibleKids(el) {
-    return [...el.children].filter((k) => {
-      if (k.dataset && k.dataset.parlixUi) return false;
-      const r = k.getBoundingClientRect();
-      return r.width >= 60 && r.height > 0 && getComputedStyle(k).position !== 'fixed';
-    });
-  }
-  function findRows(root, depth, out) {
-    if (depth > 30 || !root || !root.children) return;
-    for (const c of root.children) {
-      const r = c.getBoundingClientRect();
-      if (r.height < window.innerHeight * 0.55 && !(c.dataset && c.dataset.parlixCol)) continue;
-      if (isRow(c)) { out.push(c); return; }
-      findRows(c, depth + 1, out);
-      if (out.length) return;
-    }
-  }
-  function leafColumns(row, depth = 0) {
-    const out = [];
-    for (const k of visibleKids(row)) {
-      let inner = null;
-      if (depth < 4) {
-        if (isRow(k)) inner = k;
-        else {
-          const sub = [];
-          findRows(k, 0, sub);
-          inner = sub[0];
-        }
-      }
-      if (inner && k.getBoundingClientRect().width > window.innerWidth * 0.4) out.push(...leafColumns(inner, depth + 1));
-      else out.push(k);
-    }
-    return out;
-  }
+
   function detect() {
-    const rows = [];
-    findRows(document.querySelector('[role="main"]') || document.body, 0, rows);
-    if (!rows.length) findRows(document.body, 0, rows);
-    if (!rows.length) return [];
-    const found = leafColumns(rows[0]).filter((c) => c.getBoundingClientRect().width >= 120);
-    return found.length >= 2 && found.length <= 4 ? found : [];
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const y = vh * 0.6;
+    const pts = [0.06, 0.5, 0.94].map((f) => [vw * f, y]);
+    const leaves = pts.map(leafAt);
+    if (leaves.some((l) => !l)) return [];
+
+    // Group points that already fall in the same element.
+    const group = pts.map((_, i) => i);
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = 0; j < pts.length; j++) {
+        if (i !== j && group[j] === j && inside(leaves[i].getBoundingClientRect(), pts[j])) group[j] = group[i];
+      }
+    }
+    const cols = [];
+    for (let i = 0; i < pts.length; i++) {
+      if (group[i] !== i) continue;
+      const others = pts.filter((_, j) => group[j] !== i);
+      let node = leaves[i];
+      while (node.parentElement && node.parentElement !== document.body && node.parentElement !== document.documentElement) {
+        const r = node.parentElement.getBoundingClientRect();
+        if (others.some((p) => inside(r, p))) break;
+        node = node.parentElement;
+      }
+      cols.push(node);
+    }
+    const ok = cols.length >= 2 && cols.every((c) => {
+      const r = c.getBoundingClientRect();
+      return r.height >= vh * 0.5 && r.width >= 150;
+    });
+    if (!ok) return [];
+    return [...new Set(cols)].sort((p, q) => p.getBoundingClientRect().left - q.getBoundingClientRect().left);
   }
 
   // ----- applying widths and visibility -----
   // Only touch inline styles we set ourselves, and restore the page's own values after.
   const PROPS = ['width', 'min-width', 'max-width', 'flex-basis', 'flex-grow', 'flex-shrink'];
   const original = new WeakMap();
-  function setWidth(el, w) {
-    if (!el) return;
+  function remember(el) {
     if (!original.has(el)) {
       original.set(el, PROPS.map((p) => [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)]));
+    }
+  }
+  const innerChain = new WeakMap(); // column -> inner boxes we stretched
+  function setWidth(el, w) {
+    if (!el) return;
+    remember(el);
+    // Inner boxes that are exactly as wide as the column often carry their own fixed
+    // width; let them follow the column instead.
+    if (!innerChain.has(el)) {
+      const chain = [];
+      const cw = el.getBoundingClientRect().width;
+      let node = el;
+      for (let d = 0; d < 6; d++) {
+        const next = [...node.children].find((k) => !isOurs(k) && Math.abs(k.getBoundingClientRect().width - cw) < 3);
+        if (!next) break;
+        chain.push(next);
+        node = next;
+      }
+      innerChain.set(el, chain);
     }
     for (const p of ['width', 'min-width', 'max-width', 'flex-basis']) el.style.setProperty(p, w + 'px', 'important');
     el.style.setProperty('flex-grow', '0', 'important');
     el.style.setProperty('flex-shrink', '0', 'important');
+    for (const k of innerChain.get(el)) {
+      remember(k);
+      k.style.setProperty('width', '100%', 'important');
+      k.style.setProperty('min-width', '0', 'important');
+      k.style.setProperty('max-width', 'none', 'important');
+    }
   }
-  function clearWidth(el) {
+  function restore(el) {
     if (!el || !original.has(el)) return;
     for (const [p, v, prio] of original.get(el)) {
       if (v) el.style.setProperty(p, v, prio);
       else el.style.removeProperty(p);
     }
     original.delete(el);
+  }
+  function clearWidth(el) {
+    if (!el) return;
+    for (const k of innerChain.get(el) || []) restore(k);
+    innerChain.delete(el);
+    restore(el);
   }
   const hidden = new WeakSet();
   function hide(el) {
@@ -301,6 +319,23 @@ function layoutScript() {
     }
     apply();
   }
+
+  // Diagnostics without personal content: only sizes, positions, tag names and roles.
+  window.__parlixLayoutDebug = () => {
+    const desc = (el) => {
+      const r = el.getBoundingClientRect();
+      return { tag: el.tagName.toLowerCase(), role: el.getAttribute('role') || '', x: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height), kids: el.children.length };
+    };
+    return JSON.stringify({
+      version: 1,
+      viewport: [window.innerWidth, window.innerHeight],
+      path: location.pathname.replace(/\/\d+/g, '/N'),
+      settings,
+      state,
+      found: detect().map(desc),
+      roles: [...document.querySelectorAll('[role=main],[role=navigation],[role=complementary]')].map(desc),
+    }, null, 1);
+  };
 
   let timer = null;
   const schedule = () => { if (!timer) timer = setTimeout(() => { timer = null; scan(); }, 400); };

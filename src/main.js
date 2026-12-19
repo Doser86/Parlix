@@ -368,6 +368,24 @@ function startPageMenu() {
   };
 }
 
+async function copyLayoutDebug() {
+  if (!mainWindow) return;
+  const { clipboard } = require('electron');
+  let info = 'Ingen data';
+  try {
+    info = (await mainWindow.webContents.executeJavaScript('window.__parlixLayoutDebug ? window.__parlixLayoutDebug() : null')) || info;
+  } catch {
+    /* ignore */
+  }
+  clipboard.writeText(`Parlix ${app.getVersion()} (${process.platform})\n${info}`);
+  dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: 'Kopiert',
+    message: 'Kolonne-info er kopiert.',
+    detail: 'Den inneholder bare størrelser og plassering, ingen navn eller meldinger. Lim den inn der du rapporterer problemet.',
+  });
+}
+
 function showAbout() {
   dialog.showMessageBox(mainWindow, {
     type: 'info',
@@ -518,6 +536,7 @@ function buildAppMenu() {
         { type: 'separator' },
         { label: 'Prosjektsiden på GitHub', click: () => openExternal('https://github.com/Doser86/Parlix') },
         { label: 'Rapporter en feil', click: () => openExternal('https://github.com/Doser86/Parlix/issues') },
+        { label: 'Kopier kolonne-info (feilsøking)', click: copyLayoutDebug },
         { label: 'Sikkerhet og personvern', click: () => openExternal('https://github.com/Doser86/Parlix/blob/main/SECURITY.md') },
         { type: 'separator' },
         { label: `Om Parlix (versjon ${app.getVersion()})`, click: showAbout },
