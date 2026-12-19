@@ -22,6 +22,12 @@ Meta shut down its own Messenger desktop apps for Windows and macOS in December 
 - Spell check (Norwegian Bokmål and English when available)
 - Choose start page: `facebook.com/messages` or `messenger.com`
 - Automatic updates from GitHub Releases
+- Menu bar with **File, Edit, View, Window, Help** (can be hidden; press Alt to show it)
+- **Settings** window (`Ctrl+,`): start with the computer, start hidden, close to tray, light/dark/system theme, size, hide Facebook's top bar, and your own CSS
+- **Adjustable columns**: drag the divider between the chat list, the conversation and the info panel; double-click a divider to reset it
+- **Closable info panel** on the right, with a setting for whether it opens automatically when you open a chat
+- **Start with the computer**: the autostart entry follows along when Parlix is updated or moved
+- Right-click menu: copy/paste, spelling suggestions, open or copy links, save or copy images, search selected text
 
 ## Platforms
 
@@ -52,9 +58,9 @@ On GNOME you may need the *AppIndicator and KStatusNotifierItem Support* extensi
 
 ## Usage
 
-- Right-click the tray icon for settings: start page, close to tray, start hidden.
+- Settings are under **Fil → Innstillinger** (`Ctrl+,`), in the tray menu and in the right-click menu. The app's menus are in Norwegian.
 - `Ctrl+W` closes the window (Parlix keeps running in the tray), `Ctrl+Q` quits.
-- `Ctrl+R` reloads, `Ctrl+=` / `Ctrl+-` / `Ctrl+0` zoom.
+- `Ctrl+R` reloads, `Ctrl+=` / `Ctrl+-` / `Ctrl+0` zoom, `Ctrl+,` opens Appearance.
 
 Settings are stored in `~/.config/Parlix/settings.json`.
 

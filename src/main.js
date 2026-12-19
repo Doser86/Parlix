@@ -12,8 +12,11 @@ const {
   shell,
   session,
   ipcMain,
+  nativeTheme,
 } = require('electron');
 const updater = require('./updater');
+const contextMenu = require('./context-menu');
+const autostart = require('./autostart');
 
 const APP_NAME = 'Parlix';
 const ASSETS = path.join(__dirname, '..', 'assets');
@@ -45,7 +48,43 @@ const defaults = {
   closeToTray: true,
   startHidden: false,
   bounds: { width: 1100, height: 800 },
+  // Appearance
+  theme: 'system', // 'system' | 'light' | 'dark'
+  zoom: 1,
+  hideFacebookHeader: false,
+  customCss: '',
+  showMenuBar: true,
+  // Columns
+  resizableColumns: true,
+  showInfoPanel: true,
 };
+
+// Settings the Settings window may read and change. Each has a validator.
+const MAX_CSS = 20000;
+const bool = (v) => (typeof v === 'boolean' ? v : undefined);
+const VALIDATORS = {
+  theme: (v) => (['system', 'light', 'dark'].includes(v) ? v : undefined),
+  zoom: (v) => {
+    const z = Number(v);
+    return Number.isFinite(z) ? Math.min(1.6, Math.max(0.7, Math.round(z * 100) / 100)) : undefined;
+  },
+  hideFacebookHeader: bool,
+  customCss: (v) => (typeof v === 'string' ? v.slice(0, MAX_CSS) : undefined),
+  showMenuBar: bool,
+  closeToTray: bool,
+  startHidden: bool,
+  resizableColumns: bool,
+  showInfoPanel: bool,
+  startPage: (v) => (v === 'facebook' || v === 'messenger' ? v : undefined),
+};
+const PREF_KEYS = Object.keys(VALIDATORS);
+
+// Hides Facebook's top navigation bar on facebook.com/messages. Facebook may change
+// its markup at any time, so this can stop working without notice.
+const HIDE_HEADER_CSS = `
+  div[role="banner"] { display: none !important; }
+  :root { --header-height: 0px !important; }
+`;
 
 function loadSettings() {
   try {
@@ -56,6 +95,32 @@ function loadSettings() {
 }
 
 let settings = loadSettings();
+for (const k of PREF_KEYS) {
+  const v = VALIDATORS[k](settings[k]);
+  settings[k] = v === undefined ? defaults[k] : v;
+}
+
+// Apply validated values from the Settings window (unknown keys are ignored).
+function updatePrefs(values) {
+  for (const k of PREF_KEYS) {
+    if (!(k in values)) continue;
+    const v = VALIDATORS[k](values[k]);
+    if (v !== undefined) settings[k] = v;
+  }
+}
+
+function prefs() {
+  return {
+    ...Object.fromEntries(PREF_KEYS.map((k) => [k, settings[k]])),
+    autostart: autostart.isEnabled(),
+    autostartSupported: autostart.supported(),
+    version: app.getVersion(),
+  };
+}
+
+function layoutSettings() {
+  return { resizableColumns: settings.resizableColumns, showInfoPanel: settings.showInfoPanel };
+}
 
 function saveSettings() {
   try {
@@ -102,6 +167,122 @@ function unwrapRedirect(url) {
   return url;
 }
 
+// ---------- appearance ----------
+
+const insertedCss = new WeakMap(); // webContents -> [keys]
+
+async function applyAppearanceTo(contents) {
+  if (!contents || contents.isDestroyed()) return;
+  const url = contents.getURL();
+  if (!isInternal(url)) return;
+
+  contents.setZoomFactor(settings.zoom);
+
+  for (const key of insertedCss.get(contents) || []) {
+    contents.removeInsertedCSS(key).catch(() => {});
+  }
+  const keys = [];
+  let host = '';
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    /* ignore */
+  }
+  if (settings.hideFacebookHeader && (host === 'facebook.com' || host.endsWith('.facebook.com'))) {
+    keys.push(await contents.insertCSS(HIDE_HEADER_CSS, { cssOrigin: 'user' }));
+  }
+  if (settings.customCss.trim()) {
+    keys.push(await contents.insertCSS(settings.customCss, { cssOrigin: 'user' }));
+  }
+  insertedCss.set(contents, keys);
+}
+
+function applyAppearanceEverywhere() {
+  nativeTheme.themeSource = settings.theme;
+  for (const w of BrowserWindow.getAllWindows()) applyAppearanceTo(w.webContents);
+}
+
+function setZoom(z) {
+  updatePrefs({ zoom: z });
+  saveSettings();
+  applyAppearanceEverywhere();
+}
+
+// Push changed settings out to every part of the app.
+function settingsChanged() {
+  saveSettings();
+  applyAppearanceEverywhere();
+  if (mainWindow) {
+    mainWindow.setMenuBarVisibility(settings.showMenuBar);
+    mainWindow.setAutoHideMenuBar(!settings.showMenuBar);
+  }
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (w !== settingsWindow) w.webContents.send('parlix:layout-settings', layoutSettings());
+  }
+  refreshMenus();
+}
+
+let settingsWindow = null;
+
+function openSettings() {
+  if (settingsWindow) {
+    settingsWindow.show();
+    settingsWindow.focus();
+    return;
+  }
+  settingsWindow = new BrowserWindow({
+    title: 'Innstillinger – Parlix',
+    width: 560,
+    height: 820,
+    minWidth: 440,
+    minHeight: 500,
+    parent: mainWindow || undefined,
+    icon: path.join(ASSETS, 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'settings-preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      spellcheck: false,
+    },
+  });
+  settingsWindow.setMenu(null);
+  settingsWindow.on('closed', () => {
+    settingsWindow = null;
+  });
+  settingsWindow.loadFile(path.join(__dirname, 'settings.html'));
+}
+
+function fromSettingsWindow(event) {
+  return settingsWindow && !settingsWindow.isDestroyed() && event.sender === settingsWindow.webContents;
+}
+
+ipcMain.handle('parlix:appearance-get', (event) => (fromSettingsWindow(event) ? prefs() : null));
+ipcMain.handle('parlix:appearance-set', (event, values) => {
+  if (!fromSettingsWindow(event) || !values || typeof values !== 'object') return prefs();
+  if (typeof values.autostart === 'boolean') autostart.setEnabled(values.autostart);
+  updatePrefs(values);
+  settingsChanged();
+  return prefs();
+});
+ipcMain.handle('parlix:appearance-reset', (event) => {
+  if (!fromSettingsWindow(event)) return prefs();
+  for (const k of ['theme', 'zoom', 'hideFacebookHeader', 'customCss', 'showMenuBar', 'resizableColumns', 'showInfoPanel']) {
+    settings[k] = defaults[k];
+  }
+  settingsChanged();
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('parlix:layout-reset');
+  return prefs();
+});
+ipcMain.handle('parlix:columns-reset', (event) => {
+  if (fromSettingsWindow(event)) resetColumns();
+});
+// Read-only: Messenger's page asks which column options are on.
+ipcMain.handle('parlix:layout-settings', () => layoutSettings());
+
+function resetColumns() {
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('parlix:layout-reset');
+}
+
 // ---------- window, tray ----------
 
 let mainWindow = null;
@@ -142,50 +323,73 @@ function parseUnread(title) {
   return m ? Number(m[1]) : 0;
 }
 
+function prefToggle(label, key) {
+  return {
+    label,
+    type: 'checkbox',
+    checked: settings[key],
+    click: (item) => {
+      settings[key] = item.checked;
+      settingsChanged();
+    },
+  };
+}
+
+function autostartToggle() {
+  return {
+    label: 'Start når PC-en starter',
+    type: 'checkbox',
+    enabled: autostart.supported(),
+    checked: autostart.isEnabled(),
+    click: (item) => {
+      autostart.setEnabled(item.checked);
+      refreshMenus();
+    },
+  };
+}
+
+function startPageMenu() {
+  return {
+    label: 'Startside',
+    submenu: [
+      { label: 'facebook.com/messages', type: 'radio', checked: settings.startPage === 'facebook', click: () => setStartPage('facebook') },
+      { label: 'messenger.com', type: 'radio', checked: settings.startPage === 'messenger', click: () => setStartPage('messenger') },
+    ],
+  };
+}
+
+function showAbout() {
+  dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: 'Om Parlix',
+    icon: nativeImage.createFromPath(path.join(ASSETS, 'icon.png')),
+    message: `Parlix ${app.getVersion()}`,
+    detail:
+      'Uoffisiell skrivebordsklient for Facebook Messenger.\n' +
+      'Ikke tilknyttet Meta.\n\n' +
+      `Electron ${process.versions.electron} · Chromium ${process.versions.chrome}\n` +
+      'Lisens: MIT\n' +
+      'github.com/Doser86/Parlix',
+    buttons: ['Lukk', 'Åpne prosjektsiden'],
+    defaultId: 0,
+    cancelId: 0,
+  }).then(({ response }) => {
+    if (response === 1) openExternal('https://github.com/Doser86/Parlix');
+  });
+}
+
 function buildTrayMenu() {
   return Menu.buildFromTemplate([
     { label: 'Vis Parlix', click: showWindow },
+    { label: 'Innstillinger …', click: openSettings },
     { type: 'separator' },
-    {
-      label: 'Startside',
-      submenu: [
-        {
-          label: 'facebook.com/messages',
-          type: 'radio',
-          checked: settings.startPage === 'facebook',
-          click: () => setStartPage('facebook'),
-        },
-        {
-          label: 'messenger.com',
-          type: 'radio',
-          checked: settings.startPage === 'messenger',
-          click: () => setStartPage('messenger'),
-        },
-      ],
-    },
-    {
-      label: 'Lukk til systemstatusfeltet',
-      type: 'checkbox',
-      checked: settings.closeToTray,
-      click: (item) => {
-        settings.closeToTray = item.checked;
-        saveSettings();
-      },
-    },
-    {
-      label: 'Start skjult',
-      type: 'checkbox',
-      checked: settings.startHidden,
-      click: (item) => {
-        settings.startHidden = item.checked;
-        saveSettings();
-      },
-    },
+    autostartToggle(),
+    prefToggle('Start skjult', 'startHidden'),
+    prefToggle('Lukk til systemstatusfeltet', 'closeToTray'),
     { type: 'separator' },
     ...updater.menuItems(),
     { label: `Versjon ${app.getVersion()}`, enabled: false },
     { type: 'separator' },
-    { label: 'Last inn på nytt', click: () => mainWindow && mainWindow.webContents.reload() },
     { label: 'Avslutt', click: quit },
   ]);
 }
@@ -194,7 +398,7 @@ function setStartPage(key) {
   settings.startPage = key;
   saveSettings();
   if (mainWindow) mainWindow.loadURL(START_URLS[key]);
-  if (tray) tray.setContextMenu(buildTrayMenu());
+  refreshMenus();
 }
 
 function createTray() {
@@ -204,17 +408,29 @@ function createTray() {
   tray.on('click', toggleWindow);
 }
 
+function refreshMenus() {
+  Menu.setApplicationMenu(buildAppMenu());
+  if (tray) tray.setContextMenu(buildTrayMenu());
+}
+
 function buildAppMenu() {
   const template = [
     {
-      label: 'Fil',
+      label: '&Fil',
       submenu: [
+        { label: 'Innstillinger …', accelerator: 'CmdOrCtrl+,', click: openSettings },
+        { type: 'separator' },
+        autostartToggle(),
+        prefToggle('Start skjult', 'startHidden'),
+        prefToggle('Lukk til systemstatusfeltet', 'closeToTray'),
+        startPageMenu(),
+        { type: 'separator' },
         { label: 'Lukk vindu', accelerator: 'CmdOrCtrl+W', click: () => mainWindow && mainWindow.close() },
         { label: 'Avslutt', accelerator: 'CmdOrCtrl+Q', click: quit },
       ],
     },
     {
-      label: 'Rediger',
+      label: '&Rediger',
       submenu: [
         { role: 'undo', label: 'Angre' },
         { role: 'redo', label: 'Gjør om' },
@@ -222,37 +438,56 @@ function buildAppMenu() {
         { role: 'cut', label: 'Klipp ut' },
         { role: 'copy', label: 'Kopier' },
         { role: 'paste', label: 'Lim inn' },
+        { role: 'pasteAndMatchStyle', label: 'Lim inn som ren tekst' },
         { role: 'selectAll', label: 'Merk alt' },
       ],
     },
     {
-      label: 'Vis',
+      label: '&Vis',
       submenu: [
         { role: 'reload', label: 'Last inn på nytt' },
         { role: 'forceReload', label: 'Tving ny innlasting' },
         { type: 'separator' },
-        { role: 'resetZoom', label: 'Faktisk størrelse' },
-        { role: 'zoomIn', label: 'Zoom inn' },
-        { role: 'zoomOut', label: 'Zoom ut' },
+        { label: 'Faktisk størrelse', accelerator: 'CmdOrCtrl+0', click: () => setZoom(1) },
+        { label: 'Zoom inn', accelerator: 'CmdOrCtrl+=', click: () => setZoom(settings.zoom + 0.1) },
+        { label: 'Zoom inn', accelerator: 'CmdOrCtrl+Plus', visible: false, click: () => setZoom(settings.zoom + 0.1) },
+        { label: 'Zoom ut', accelerator: 'CmdOrCtrl+-', click: () => setZoom(settings.zoom - 0.1) },
         { type: 'separator' },
+        prefToggle('Justerbare kolonner', 'resizableColumns'),
+        prefToggle('Vis infopanelet automatisk', 'showInfoPanel'),
+        { label: 'Tilbakestill kolonnebredder', click: resetColumns },
+        { type: 'separator' },
+        prefToggle('Skjul Facebook-menyen øverst', 'hideFacebookHeader'),
+        prefToggle('Vis menylinjen', 'showMenuBar'),
         { role: 'togglefullscreen', label: 'Fullskjerm' },
         // Developer tools are only in development builds. Scammers trick people into
         // pasting code into the console ("self-XSS") to take over their account.
-        ...(app.isPackaged ? [] : [{ role: 'toggleDevTools', label: 'Utviklerverktøy' }]),
+        ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'toggleDevTools', label: 'Utviklerverktøy' }]),
       ],
     },
     {
-      label: 'Hjelp',
+      label: 'Vin&du',
       submenu: [
+        { role: 'minimize', label: 'Minimer' },
+        { label: 'Maksimer', click: () => mainWindow && (mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize()) },
         {
-          label: 'Om Parlix',
-          click: () => openExternal('https://github.com/Doser86/Parlix'),
+          label: 'Alltid øverst',
+          type: 'checkbox',
+          checked: !!(mainWindow && mainWindow.isAlwaysOnTop()),
+          click: (item) => mainWindow && mainWindow.setAlwaysOnTop(item.checked),
         },
+      ],
+    },
+    {
+      label: '&Hjelp',
+      submenu: [
         { label: 'Se etter oppdateringer', click: () => updater.checkNow() },
-        {
-          label: 'Rapporter en feil',
-          click: () => openExternal('https://github.com/Doser86/Parlix/issues'),
-        },
+        { type: 'separator' },
+        { label: 'Prosjektsiden på GitHub', click: () => openExternal('https://github.com/Doser86/Parlix') },
+        { label: 'Rapporter en feil', click: () => openExternal('https://github.com/Doser86/Parlix/issues') },
+        { label: 'Sikkerhet og personvern', click: () => openExternal('https://github.com/Doser86/Parlix/blob/main/SECURITY.md') },
+        { type: 'separator' },
+        { label: `Om Parlix (versjon ${app.getVersion()})`, click: showAbout },
       ],
     },
   ];
@@ -260,6 +495,16 @@ function buildAppMenu() {
 }
 
 function wireWebContents(contents) {
+  contextMenu.attach(contents, { unwrapRedirect, openSettings });
+  contents.on('dom-ready', () => applyAppearanceTo(contents));
+  // Keep the chosen size when the user zooms with Ctrl +/-.
+  contents.on('zoom-changed', () => {
+    setTimeout(() => {
+      if (contents.isDestroyed() || !isInternal(contents.getURL())) return;
+      settings.zoom = Math.round(contents.getZoomFactor() * 100) / 100;
+      saveSettings();
+    }, 0);
+  });
   // Links that open a new window: keep call/popup windows from the service inside the
   // app, send everything else to the user's default browser.
   contents.setWindowOpenHandler(({ url }) => {
@@ -312,7 +557,7 @@ function createWindow() {
     minWidth: 400,
     minHeight: 500,
     show: false,
-    autoHideMenuBar: true,
+    autoHideMenuBar: !settings.showMenuBar,
     icon: path.join(ASSETS, 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -375,6 +620,11 @@ function setupPermissions() {
   });
   ses.setSpellCheckerLanguages(['nb', 'en-US'].filter((l) => ses.availableSpellCheckerLanguages.includes(l)));
 
+  // Downloads (Save image as ...): always ask where to save.
+  ses.on('will-download', (_event, item) => {
+    item.setSaveDialogOptions({ title: 'Lagre som' });
+  });
+
   // Screen sharing in calls: never share without asking the user first.
   ses.setDisplayMediaRequestHandler(async (request, callback) => {
     if (!isInternal(request.securityOrigin || request.frame?.url || '')) return callback({});
@@ -400,18 +650,24 @@ function setupPermissions() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', showWindow);
+  app.on('second-instance', (_e, argv) => {
+    if (argv.includes('--settings')) openSettings();
+    else showWindow();
+  });
 
   ipcMain.on('parlix:notification-click', showWindow);
 
   app.whenReady().then(() => {
+    nativeTheme.themeSource = settings.theme;
+    autostart.refresh();
     Menu.setApplicationMenu(buildAppMenu());
     setupPermissions();
     createTray();
     createWindow();
+    if (process.argv.includes('--settings')) openSettings();
     updater.init({
       getWindow: () => mainWindow,
-      onChange: () => tray && tray.setContextMenu(buildTrayMenu()),
+      onChange: refreshMenus,
     });
   });
 

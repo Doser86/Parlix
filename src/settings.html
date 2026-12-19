@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'">
+<title>Innstillinger – Parlix</title>
+<style>
+  :root { color-scheme: light dark; --accent: #0F766E; --on-accent: #ffffff; --bg: #ffffff; --fg: #1c1e21; --muted: #65676b; --line: #dadde1; --field: #f0f2f5; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #18191a; --fg: #e4e6eb; --muted: #b0b3b8; --line: #3a3b3c; --field: #242526; --accent: #2DD4BF; --on-accent: #042F2E; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 28px; font: 14px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 20px; }
+  section { padding: 16px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  p.hint { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: var(--field); color: var(--fg); padding: 7px 14px; font: inherit; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: var(--on-accent); }
+  .row { display: flex; align-items: center; gap: 12px; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  .val { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+  label.check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  label.check input { margin-top: 3px; accent-color: var(--accent); width: 16px; height: 16px; }
+  textarea { width: 100%; min-height: 130px; background: var(--field); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 12px/1.5 ui-monospace, monospace; resize: vertical; }
+  .actions { display: flex; justify-content: space-between; align-items: center; padding-top: 16px; border-top: 1px solid var(--line); }
+  .btn { border: 1px solid var(--line); background: var(--field); color: var(--fg); padding: 7px 14px; border-radius: 8px; font: inherit; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .status { color: var(--muted); font-size: 13px; }
+  label.check + label.check { margin-top: 12px; }
+  .ver { color: var(--muted); font-size: 12px; text-align: center; margin-top: 18px; }
+  .error { color: #e03131; font-size: 13px; margin-top: 6px; min-height: 1em; }
+</style>
+</head>
+<body>
+  <h1>Innstillinger</h1>
+
+  <section>
+    <h2>Oppstart</h2>
+    <label class="check"><input type="checkbox" data-key="autostart" id="autostart">
+      <span>Start Parlix når PC-en starter<br><span class="hint" id="autostartHint">Følger med når Parlix oppdateres eller flyttes.</span></span>
+    </label>
+    <label class="check"><input type="checkbox" data-key="startHidden">
+      <span>Start skjult<br><span class="hint">Parlix starter i systemstatusfeltet uten å åpne vinduet.</span></span>
+    </label>
+    <label class="check"><input type="checkbox" data-key="closeToTray">
+      <span>Lukk til systemstatusfeltet<br><span class="hint">Når du lukker vinduet, fortsetter Parlix å kjøre og gi varsler.</span></span>
+    </label>
+  </section>
+
+  <section>
+    <h2>Kolonner</h2>
+    <label class="check"><input type="checkbox" data-key="resizableColumns">
+      <span>Justerbare kolonner<br><span class="hint">Dra i skillelinjen mellom kolonnene. Dobbeltklikk på linjen for å sette tilbake.</span></span>
+    </label>
+    <label class="check"><input type="checkbox" data-key="showInfoPanel">
+      <span>Vis infopanelet til høyre automatisk<br><span class="hint">Når det er av, er panelet lukket når du åpner en chat. Trykk «i» øverst til høyre for å vise det.</span></span>
+    </label>
+    <p><button class="btn" id="resetCols">Tilbakestill kolonnebredder</button></p>
+  </section>
+
+  <section>
+    <h2>Tema</h2>
+    <p class="hint">Gjelder vinduet og Messenger. Står Facebook sitt eget mørk modus-valg på «Automatisk», følger det dette.</p>
+    <div class="seg" id="theme">
+      <button data-v="system">Følg systemet</button>
+      <button data-v="light">Lyst</button>
+      <button data-v="dark">Mørkt</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Størrelse</h2>
+    <p class="hint">Gjør tekst og alt annet større eller mindre.</p>
+    <div class="row">
+      <input type="range" id="zoom" min="70" max="160" step="5">
+      <span class="val" id="zoomVal"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Oppsett</h2>
+    <label class="check"><input type="checkbox" data-key="showMenuBar">
+      <span>Vis menylinjen<br><span class="hint">Fil, Rediger, Vis, Vindu og Hjelp øverst i vinduet. Når den er skjult, får du den fram med Alt.</span></span>
+    </label>
+    <label class="check"><input type="checkbox" data-key="hideFacebookHeader">
+      <span>Skjul Facebook-menyen øverst<br><span class="hint">Viser bare chattene. Gjelder facebook.com/messages. Facebook kan endre siden sin slik at dette slutter å virke.</span></span>
+    </label>
+  </section>
+
+  <section>
+    <h2>Egen CSS</h2>
+    <p class="hint">For deg som vil justere mer selv. Brukes bare lokalt på din maskin.</p>
+    <textarea id="css" spellcheck="false" placeholder="/* Eksempel: */&#10;body { font-family: 'Inter', sans-serif; }"></textarea>
+    <div class="error" id="cssErr"></div>
+  </section>
+
+  <div class="actions">
+    <button class="btn" id="reset">Tilbakestill</button>
+    <span class="status" id="status"></span>
+    <button class="btn primary" id="apply">Bruk egen CSS</button>
+  </div>
+
+  <p class="ver" id="ver"></p>
+  <script src="settings.js"></script>
+</body>
+</html>
