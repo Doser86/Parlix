@@ -87,9 +87,7 @@ Parlix adds no tracking or analytics and makes no network requests of its own be
 
 ## Releasing (maintainers)
 
-1. Bump `version` in `package.json` and push to `main`.
-2. Push a tag `vX.Y.Z`, or run the **Release (Linux)** workflow from the Actions tab.
-3. The workflow builds the AppImage and .deb and publishes them with `latest-linux.yml`, which installed copies use to update themselves.
+Bump `version` in `package.json` and push to `main`. The **Release (Linux)** workflow builds the AppImage and .deb and publishes them, together with `latest-linux.yml`, as release `vX.Y.Z`. Installed copies then update themselves. Pushes that keep the same version are only built, not published.
 
 ## Contributing
 
