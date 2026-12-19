@@ -681,13 +681,55 @@ function setupPermissions() {
 
 // ---------- app lifecycle ----------
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
+// ---------- single instance ----------
+// Only one Parlix runs at a time. If a newer version is started while an older one is
+// still running (for example right after installing an update), the older one steps
+// aside and the newer one takes over.
+
+function newer(a, b) {
+  const pa = String(a).split('.').map(Number);
+  const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  }
+  return false;
+}
+
+async function waitForLock(timeoutMs) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 500));
+    if (app.requestSingleInstanceLock({ version: app.getVersion() })) return true;
+  }
+  return false;
+}
+
+let gotLock = app.requestSingleInstanceLock({ version: app.getVersion() });
+
+if (!gotLock) {
+  // Give an older running copy up to 15 s to quit, then take over; otherwise just exit
+  // (the running copy has been brought to the front).
+  waitForLock(15000).then((ok) => {
+    if (ok) startApp();
+    else app.quit();
+  });
 } else {
+  startApp();
+}
+
+function startApp() {
   // macOS: clicking the Dock icon brings the window back.
   app.on('activate', showWindow);
 
-  app.on('second-instance', (_e, argv) => {
+  app.on('second-instance', (_e, argv, _cwd, data) => {
+    if (data && data.version && newer(data.version, app.getVersion())) {
+      // A newer Parlix was just started: hand over to it.
+      quitting = true;
+      saveSettings();
+      app.releaseSingleInstanceLock();
+      app.quit();
+      return;
+    }
     if (argv.includes('--settings')) openSettings();
     else showWindow();
   });
