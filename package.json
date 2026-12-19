@@ -1,7 +1,7 @@
 {
   "name": "parlix",
   "productName": "Parlix",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Unofficial desktop client for Facebook Messenger. Not affiliated with Meta.",
   "main": "src/main.js",
   "author": {
@@ -26,7 +26,6 @@
   "build": {
     "appId": "io.github.doser86.parlix",
     "productName": "Parlix",
-    "artifactName": "${productName}-${version}-${arch}.${ext}",
     "files": [
       "src/**/*",
       "assets/**/*",
@@ -45,7 +44,8 @@
       "category": "Network;InstantMessaging",
       "synopsis": "Unofficial Messenger desktop client",
       "executableName": "parlix",
-      "syncDesktopName": true
+      "syncDesktopName": true,
+      "artifactName": "Parlix-Linux-${arch}.${ext}"
     },
     "deb": {
       "maintainer": "Doser86 <doser86@users.noreply.github.com>"
@@ -76,7 +76,7 @@
         }
       ],
       "icon": "build/icon.png",
-      "artifactName": "${productName}-Setup-${version}.${ext}"
+      "artifactName": "Parlix-Windows-Setup.${ext}"
     },
     "nsis": {
       "oneClick": true,
@@ -111,7 +111,8 @@
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Parlix trenger mikrofonen til taleanrop og videosamtaler i Messenger.",
         "NSCameraUsageDescription": "Parlix trenger kameraet til videosamtaler i Messenger."
-      }
+      },
+      "artifactName": "Parlix-macOS-${arch}.${ext}"
     },
     "dmg": {
       "title": "Parlix ${version}"

@@ -6,6 +6,43 @@
 
 <p align="center">An unofficial desktop client for Facebook Messenger.</p>
 
+## Download
+
+<table>
+  <tr>
+    <th>Windows</th><th>macOS</th><th>Linux</th>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <a href="https://github.com/Doser86/Parlix/releases/latest/download/Parlix-Windows-Setup.exe"><img src="docs/buttons/windows.svg" alt="Download for Windows 10/11" width="230"></a>
+    </td>
+    <td align="center" valign="top">
+      <a href="https://github.com/Doser86/Parlix/releases/latest/download/Parlix-macOS-arm64.dmg"><img src="docs/buttons/macos-arm64.svg" alt="Download for Mac with Apple silicon" width="230"></a><br>
+      <a href="https://github.com/Doser86/Parlix/releases/latest/download/Parlix-macOS-x64.dmg"><img src="docs/buttons/macos-x64.svg" alt="Download for Mac with Intel" width="230"></a>
+    </td>
+    <td align="center" valign="top">
+      <a href="https://github.com/Doser86/Parlix/releases/latest/download/Parlix-Linux-x86_64.AppImage"><img src="docs/buttons/linux-appimage.svg" alt="Download AppImage for Linux" width="230"></a><br>
+      <a href="https://github.com/Doser86/Parlix/releases/latest/download/Parlix-Linux-amd64.deb"><img src="docs/buttons/linux-deb.svg" alt="Download .deb for Ubuntu and Debian" width="230"></a>
+    </td>
+  </tr>
+</table>
+
+Always the latest version. All files and older versions are on the [Releases](https://github.com/Doser86/Parlix/releases) page.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/layout.png" alt="Parlix window with chat list, conversation and info panel" width="900">
+</p>
+<p align="center"><sub>Illustration with made-up chats. Drag the dividers to resize the columns; close the info panel with ×.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/settings-light.png" alt="Parlix settings, light theme" width="300">
+  &nbsp;
+  <img src="docs/screenshots/settings-dark.png" alt="Parlix settings, dark theme" width="300">
+</p>
+<p align="center"><sub>Settings in light and dark theme.</sub></p>
+
 > **Parlix is a third-party app. It is not affiliated with, endorsed by or connected to Meta Platforms, Inc.** "Facebook" and "Messenger" are trademarks of Meta. Parlix only shows the official Messenger web page in its own window; it does not use any private API and does not read or store your login details.
 
 Meta shut down its own Messenger desktop apps for Windows and macOS in December 2025. Parlix gives you a standalone window for your chats again, starting with Linux.
@@ -34,35 +71,35 @@ Meta shut down its own Messenger desktop apps for Windows and macOS in December 
 | Platform | Download | Updates |
 | --- | --- | --- |
 | Linux | `.AppImage` or `.deb` | Automatic |
-| Windows 10/11 | `Parlix-Setup-X.Y.Z.exe` | Automatic |
+| Windows 10/11 | `Parlix-Windows-Setup.exe` | Automatic |
 | macOS (Apple silicon and Intel) | `.dmg` | Notification with download link |
 
 ## Install (Linux)
 
-Download the latest file from [Releases](https://github.com/Doser86/Parlix/releases).
+Use the Linux buttons under [Download](#download), or pick a file on [Releases](https://github.com/Doser86/Parlix/releases).
 
 **AppImage** (any distribution):
 
 ```bash
-chmod +x Parlix-*.AppImage
-./Parlix-*.AppImage
+chmod +x Parlix-Linux-x86_64.AppImage
+./Parlix-Linux-x86_64.AppImage
 ```
 
 **Debian / Ubuntu / Zorin / Mint (.deb):**
 
 ```bash
-sudo apt install ./Parlix-*-amd64.deb
+sudo apt install ./Parlix-Linux-amd64.deb
 ```
 
 On GNOME you may need the *AppIndicator and KStatusNotifierItem Support* extension to see the tray icon.
 
 ## Install (Windows)
 
-Download `Parlix-Setup-X.Y.Z.exe` from [Releases](https://github.com/Doser86/Parlix/releases) and run it. Parlix is not yet signed with a paid code-signing certificate, so Windows SmartScreen may show "Windows protected your PC": choose **More info → Run anyway**.
+Download `Parlix-Windows-Setup.exe` with the Windows button under [Download](#download) and run it. Parlix is not yet signed with a paid code-signing certificate, so Windows SmartScreen may show "Windows protected your PC": choose **More info → Run anyway**.
 
 ## Install (macOS)
 
-Download the `.dmg` for your Mac (`arm64` for Apple silicon, `x64` for Intel) from [Releases](https://github.com/Doser86/Parlix/releases) and drag Parlix to Applications. Parlix is not yet signed by Apple, so the first time you open it macOS blocks it: open **System Settings → Privacy & Security** and choose **Open Anyway**. On macOS, Parlix tells you when a new version is out and links to the download.
+Download the `.dmg` for your Mac under [Download](#download) (Apple silicon for M1 and newer, Intel for older Macs) and drag Parlix to Applications. Parlix is not yet signed by Apple, so the first time you open it macOS blocks it: open **System Settings → Privacy & Security** and choose **Open Anyway**. On macOS, Parlix tells you when a new version is out and links to the download.
 
 ## Usage
 
