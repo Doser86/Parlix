@@ -7,7 +7,7 @@ mkdir -p build/icons assets
 for size in 16 24 32 48 64 128 256 512; do
   rsvg-convert -w "$size" -h "$size" build/icon.svg -o "build/icons/${size}x${size}.png"
 done
-cp build/icons/512x512.png build/icon.png
+rsvg-convert -w 1024 -h 1024 build/icon.svg -o build/icon.png
 
 # Tray icons (normal and with unread dot), plus window icon
 rsvg-convert -w 32 -h 32 build/icon.svg -o assets/tray.png

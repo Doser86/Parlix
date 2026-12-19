@@ -31,11 +31,11 @@ Meta shut down its own Messenger desktop apps for Windows and macOS in December 
 
 ## Platforms
 
-| Platform | Status |
-| --- | --- |
-| Linux | Available (AppImage and .deb) |
-| Windows | Planned |
-| macOS | Planned |
+| Platform | Download | Updates |
+| --- | --- | --- |
+| Linux | `.AppImage` or `.deb` | Automatic |
+| Windows 10/11 | `Parlix-Setup-X.Y.Z.exe` | Automatic |
+| macOS (Apple silicon and Intel) | `.dmg` | Notification with download link |
 
 ## Install (Linux)
 
@@ -55,6 +55,14 @@ sudo apt install ./Parlix-*-amd64.deb
 ```
 
 On GNOME you may need the *AppIndicator and KStatusNotifierItem Support* extension to see the tray icon.
+
+## Install (Windows)
+
+Download `Parlix-Setup-X.Y.Z.exe` from [Releases](https://github.com/Doser86/Parlix/releases) and run it. Parlix is not yet signed with a paid code-signing certificate, so Windows SmartScreen may show "Windows protected your PC": choose **More info → Run anyway**.
+
+## Install (macOS)
+
+Download the `.dmg` for your Mac (`arm64` for Apple silicon, `x64` for Intel) from [Releases](https://github.com/Doser86/Parlix/releases) and drag Parlix to Applications. Parlix is not yet signed by Apple, so the first time you open it macOS blocks it: open **System Settings → Privacy & Security** and choose **Open Anyway**. On macOS, Parlix tells you when a new version is out and links to the download.
 
 ## Usage
 

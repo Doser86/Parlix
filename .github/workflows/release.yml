@@ -1,0 +1,84 @@
+name: Release
+
+# Every push to main publishes a new release automatically when the version in
+# package.json has no release yet. Pushes that keep the same version only build.
+#
+# 1. prepare:  checks the version and creates a draft release for it
+# 2. build:    Linux, Windows and macOS upload their files into the draft
+# 3. publish:  makes the release public once all three have succeeded, so installed
+#              copies never see a release with missing files
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      publish: ${{ steps.ver.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is this version already released?
+        id: ver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          state=$(gh release view "v$V" --json isDraft --jq '.isDraft' 2>/dev/null || echo none)
+          if [ "$state" = "false" ]; then
+            echo "publish=never" >> "$GITHUB_OUTPUT"
+            echo "v$V is already released: build only."
+          else
+            echo "publish=always" >> "$GITHUB_OUTPUT"
+            if [ "$state" = "none" ]; then
+              gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Parlix $V" \
+                --notes "Unofficial desktop client for Facebook Messenger. Not affiliated with Meta."
+            fi
+            echo "Publishing v$V."
+          fi
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-latest
+            args: --linux AppImage deb
+          - os: windows-latest
+            args: --win nsis
+          - os: macos-latest
+            args: --mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build (and upload into the draft release)
+        run: npx electron-builder ${{ matrix.args }} --publish ${{ needs.prepare.outputs.publish }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+  publish:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.publish == 'always'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make the release public
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "v${{ needs.prepare.outputs.version }}" --repo "$GITHUB_REPOSITORY" --draft=false --latest

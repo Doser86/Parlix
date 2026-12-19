@@ -16,7 +16,7 @@ function render(a) {
   $('zoomVal').textContent = `${Math.round(a.zoom * 100)} %`;
   for (const cb of document.querySelectorAll('input[data-key]')) cb.checked = !!a[cb.dataset.key];
   $('autostart').disabled = !a.autostartSupported;
-  if (!a.autostartSupported) $('autostartHint').textContent = 'Bare tilgjengelig i installert versjon (.deb eller AppImage).';
+  if (!a.autostartSupported) $('autostartHint').textContent = 'Bare tilgjengelig i den installerte versjonen.';
   if (document.activeElement !== $('css')) $('css').value = a.customCss;
   $('ver').textContent = `Parlix ${a.version}`;
 }

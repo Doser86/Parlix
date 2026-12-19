@@ -1,9 +1,12 @@
 'use strict';
 
 // Updates come from this project's GitHub Releases. electron-updater downloads the new
-// version in the background and checks its SHA-512 hash against latest-linux.yml from
-// the same release before installing. Supported: AppImage (replaced in place) and .deb
-// (installed through the system's password prompt).
+// version in the background and checks its SHA-512 hash against latest*.yml from the
+// same release before installing.
+//   Linux:   AppImage (replaced in place) and .deb (installed via the password prompt)
+//   Windows: NSIS installer, installed silently on restart
+//   macOS:   automatic install needs an Apple Developer signature, which Parlix does not
+//            have yet, so macOS gets a notification and a link to the download page.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -45,9 +48,23 @@ function set(status, version = state.version) {
   onChange(state);
 }
 
+const NOTIFY_ONLY = process.platform === 'darwin';
+
 function supported() {
-  // Updates only work in a packaged AppImage or .deb install.
-  return app.isPackaged && (process.env.APPIMAGE || process.platform === 'linux');
+  return app.isPackaged;
+}
+
+async function promptDownload(version) {
+  const { response } = await dialog.showMessageBox(getWindow(), {
+    type: 'info',
+    buttons: ['Senere', 'Åpne nedlastingssiden'],
+    defaultId: 1,
+    cancelId: 0,
+    title: 'Ny versjon',
+    message: `Parlix ${version} er tilgjengelig.`,
+    detail: 'Last ned og installer den nye versjonen fra GitHub.',
+  });
+  if (response === 1) shell.openExternal(RELEASES_URL);
 }
 
 async function promptRestart(version) {
@@ -77,13 +94,23 @@ function init(opts) {
   ({ autoUpdater } = require('electron-updater'));
   autoUpdater.logger = logger;
   log('INFO', `Parlix ${app.getVersion()} started, updates from GitHub Releases`);
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = !NOTIFY_ONLY;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
   autoUpdater.allowDowngrade = false;
 
   autoUpdater.on('checking-for-update', () => set('checking'));
   autoUpdater.on('update-available', (info) => {
+    manualCheck = false;
+    if (NOTIFY_ONLY) {
+      const isNew = state.version !== info.version || state.status !== 'available';
+      set('available', info.version);
+      if (isNew) {
+        notify('Ny versjon av Parlix', `Parlix ${info.version} er klar til nedlasting.`);
+        promptDownload(info.version);
+      }
+      return;
+    }
     set('downloading', info.version);
     notify('Ny versjon av Parlix', `Laster ned ${info.version} i bakgrunnen. Du får beskjed når den er klar.`);
   });
@@ -141,6 +168,7 @@ function init(opts) {
 
 function check() {
   if (!autoUpdater || state.status === 'downloading' || state.status === 'downloaded') return;
+  if (NOTIFY_ONLY && state.status === 'available') return;
   lastCheck = Date.now();
   autoUpdater.checkForUpdates().catch(() => {});
 }
@@ -156,6 +184,7 @@ function checkNow() {
     return;
   }
   if (state.status === 'downloaded') return promptRestart(state.version);
+  if (state.status === 'available') return promptDownload(state.version);
   manualCheck = true;
   lastCheck = Date.now();
   autoUpdater.checkForUpdates().catch(() => {});

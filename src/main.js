@@ -34,6 +34,10 @@ const START_URLS = {
 };
 
 app.setName(APP_NAME);
+const IS_MAC = process.platform === 'darwin';
+const IS_WIN = process.platform === 'win32';
+// Windows needs this for notifications to show the right name and icon.
+if (IS_WIN) app.setAppUserModelId('io.github.doser86.parlix');
 
 // Present a plain Chrome user agent; the service may treat unknown browsers differently.
 app.userAgentFallback = app.userAgentFallback
@@ -292,7 +296,9 @@ let quitting = false;
 
 function trayImage(hasUnread) {
   const file = hasUnread ? 'tray-unread.png' : 'tray.png';
-  return nativeImage.createFromPath(path.join(ASSETS, file));
+  const img = nativeImage.createFromPath(path.join(ASSETS, file));
+  // macOS menu bar icons are 18 pt; Windows and Linux use the 32 px image (+ @2x).
+  return IS_MAC ? img.resize({ width: 18, height: 18 }) : img;
 }
 
 function showWindow() {
@@ -316,6 +322,12 @@ function setUnread(count) {
     tray.setToolTip(count > 0 ? `${APP_NAME} (${count})` : APP_NAME);
   }
   app.setBadgeCount(count);
+  if (IS_WIN && mainWindow) {
+    mainWindow.setOverlayIcon(
+      count > 0 ? nativeImage.createFromPath(path.join(ASSETS, 'tray-unread.png')).resize({ width: 16, height: 16 }) : null,
+      count > 0 ? `${count} uleste` : '',
+    );
+  }
 }
 
 function parseUnread(title) {
@@ -414,7 +426,26 @@ function refreshMenus() {
 }
 
 function buildAppMenu() {
+  const macAppMenu = IS_MAC
+    ? [
+        {
+          label: APP_NAME,
+          submenu: [
+            { label: `Om Parlix`, click: showAbout },
+            { type: 'separator' },
+            { label: 'Innstillinger …', accelerator: 'Cmd+,', click: openSettings },
+            { type: 'separator' },
+            { role: 'hide', label: 'Skjul Parlix' },
+            { role: 'hideOthers', label: 'Skjul andre' },
+            { role: 'unhide', label: 'Vis alle' },
+            { type: 'separator' },
+            { label: 'Avslutt Parlix', accelerator: 'Cmd+Q', click: quit },
+          ],
+        },
+      ]
+    : [];
   const template = [
+    ...macAppMenu,
     {
       label: '&Fil',
       submenu: [
@@ -653,6 +684,9 @@ function setupPermissions() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // macOS: clicking the Dock icon brings the window back.
+  app.on('activate', showWindow);
+
   app.on('second-instance', (_e, argv) => {
     if (argv.includes('--settings')) openSettings();
     else showWindow();
