@@ -53,7 +53,8 @@
     "publish": {
       "provider": "github",
       "owner": "Doser86",
-      "repo": "Parlix"
+      "repo": "Parlix",
+      "releaseType": "prerelease"
     }
   },
   "desktopName": "parlix.desktop"
