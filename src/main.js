@@ -57,7 +57,6 @@ const defaults = {
   zoom: 1,
   hideFacebookHeader: false,
   customCss: '',
-  showMenuBar: true,
   // Columns
   resizableColumns: true,
   showInfoPanel: true,
@@ -74,7 +73,6 @@ const VALIDATORS = {
   },
   hideFacebookHeader: bool,
   customCss: (v) => (typeof v === 'string' ? v.slice(0, MAX_CSS) : undefined),
-  showMenuBar: bool,
   closeToTray: bool,
   startHidden: bool,
   resizableColumns: bool,
@@ -103,6 +101,8 @@ for (const k of PREF_KEYS) {
   const v = VALIDATORS[k](settings[k]);
   settings[k] = v === undefined ? defaults[k] : v;
 }
+// The "hide menu bar" option (0.2.x) was removed: the menu bar is always shown.
+delete settings.showMenuBar;
 
 // Apply validated values from the Settings window (unknown keys are ignored).
 function updatePrefs(values) {
@@ -216,10 +216,6 @@ function setZoom(z) {
 function settingsChanged() {
   saveSettings();
   applyAppearanceEverywhere();
-  if (mainWindow) {
-    mainWindow.setMenuBarVisibility(settings.showMenuBar);
-    mainWindow.setAutoHideMenuBar(!settings.showMenuBar);
-  }
   for (const w of BrowserWindow.getAllWindows()) {
     if (w !== settingsWindow) w.webContents.send('parlix:layout-settings', layoutSettings());
   }
@@ -270,7 +266,7 @@ ipcMain.handle('parlix:appearance-set', (event, values) => {
 });
 ipcMain.handle('parlix:appearance-reset', (event) => {
   if (!fromSettingsWindow(event)) return prefs();
-  for (const k of ['theme', 'zoom', 'hideFacebookHeader', 'customCss', 'showMenuBar', 'resizableColumns', 'showInfoPanel']) {
+  for (const k of ['theme', 'zoom', 'hideFacebookHeader', 'customCss', 'resizableColumns', 'showInfoPanel']) {
     settings[k] = defaults[k];
   }
   settingsChanged();
@@ -489,7 +485,6 @@ function buildAppMenu() {
         { label: 'Tilbakestill kolonnebredder', click: resetColumns },
         { type: 'separator' },
         prefToggle('Skjul Facebook-menyen øverst', 'hideFacebookHeader'),
-        prefToggle('Vis menylinjen', 'showMenuBar'),
         { role: 'togglefullscreen', label: 'Fullskjerm' },
         // Developer tools are only in development builds. Scammers trick people into
         // pasting code into the console ("self-XSS") to take over their account.
@@ -588,7 +583,7 @@ function createWindow() {
     minWidth: 400,
     minHeight: 500,
     show: false,
-    autoHideMenuBar: !settings.showMenuBar,
+    autoHideMenuBar: false,
     icon: path.join(ASSETS, 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

@@ -22,7 +22,7 @@ Meta shut down its own Messenger desktop apps for Windows and macOS in December 
 - Spell check (Norwegian Bokmål and English when available)
 - Choose start page: `facebook.com/messages` or `messenger.com`
 - Automatic updates from GitHub Releases
-- Menu bar with **File, Edit, View, Window, Help** (can be hidden; press Alt to show it)
+- Menu bar with **File, Edit, View, Window, Help**
 - **Settings** window (`Ctrl+,`): start with the computer, start hidden, close to tray, light/dark/system theme, size, hide Facebook's top bar, and your own CSS
 - **Adjustable columns**: drag the divider between the chat list, the conversation and the info panel; double-click a divider to reset it
 - **Closable info panel** on the right, with a setting for whether it opens automatically when you open a chat
